@@ -4,6 +4,27 @@ info:
   version: 1.0.0
   description: Products, customers, sales orders, stock adjustments and audit history.
 paths:
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: Blacklist a refresh token so it can no longer be used.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenBlacklistRequest'
+        required: true
+      responses:
+        '200':
+          description: No response body
   /api/auth/me/:
     get:
       operationId: auth_me_retrieve
@@ -22,9 +43,7 @@ paths:
   /api/auth/token/:
     post:
       operationId: auth_token_create
-      description: |-
-        Takes a set of user credentials and returns an access and refresh JSON web
-        token pair to prove the authentication of those credentials.
+      description: Exchange username and password for an access and refresh token.
       tags:
       - auth
       requestBody:
@@ -50,8 +69,9 @@ paths:
     post:
       operationId: auth_token_refresh_create
       description: |-
-        Takes a refresh type JSON web token and returns an access type JSON web
-        token if the refresh token is valid.
+        Exchange a refresh token for a new access token and a new refresh token.
+
+        The submitted refresh token is blacklisted, so each one works only once.
       tags:
       - auth
       requestBody:
@@ -1571,6 +1591,15 @@ components:
       required:
       - change_quantity
       - reason
+    TokenBlacklistRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
     TokenObtainPair:
       type: object
       properties:
@@ -1603,14 +1632,16 @@ components:
         access:
           type: string
           readOnly: true
+        refresh:
+          type: string
       required:
       - access
+      - refresh
     TokenRefreshRequest:
       type: object
       properties:
         refresh:
           type: string
-          writeOnly: true
           minLength: 1
       required:
       - refresh

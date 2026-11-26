@@ -46,7 +46,7 @@ docker compose up --build
 - UI: <http://localhost:5173>
 - API: <http://localhost:8000/api/>, with Swagger UI at <http://localhost:8000/api/docs/>
 
-The API container runs `migrate` on the empty database and loads the demo data. If a port is already in use, override it: `API_PORT=8002 WEB_PORT=5174 DB_PORT=55432 docker compose up --build`.
+The API container runs `migrate` on the empty database, loads the demo data (because the compose file sets `SEED_DEMO=true` and `DJANGO_DEBUG=true`) and serves the API with gunicorn. If a port is already in use, override it: `API_PORT=8002 WEB_PORT=5174 DB_PORT=55432 docker compose up --build`.
 
 ### Option B: local development
 
@@ -56,6 +56,7 @@ The API container runs `migrate` on the empty database and loads the demo data. 
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env              # turns on DEBUG for local development (Windows: copy)
 python manage.py migrate
 python manage.py seed_demo        # demo users, products, customers and orders
 python manage.py runserver        # http://127.0.0.1:8000
@@ -67,7 +68,9 @@ The backend uses SQLite unless `DATABASE_URL` is set. To use PostgreSQL:
 export DATABASE_URL=postgres://stock:stock@localhost:5432/stock
 ```
 
-All settings are environment variables with safe local defaults. See `backend/.env.example`.
+All settings are environment variables, and `backend/.env` is loaded automatically if it exists. See `backend/.env.example` for every option.
+
+The defaults are for production. `DJANGO_DEBUG` is off unless you turn it on, and with it off the app refuses to start without a real `DJANGO_SECRET_KEY`, and HTTPS redirects, HSTS and secure cookies are on. `seed_demo` refuses to run with debug off.
 
 **Frontend** (in `frontend/`):
 
@@ -155,7 +158,8 @@ Every endpoint requires a JWT (`Authorization: Bearer <access>`). The live schem
 
 | Endpoint | Purpose |
 | --- | --- |
-| `POST /api/auth/token/`, `POST /api/auth/token/refresh/` | Obtain or refresh JWTs |
+| `POST /api/auth/token/`, `POST /api/auth/token/refresh/` | Obtain or refresh JWTs. Login is limited to 10 attempts per minute per IP and refresh to 30 (HTTP 429 after that). Each refresh returns a new refresh token and blacklists the old one. |
+| `POST /api/auth/logout/` | Blacklist a refresh token (the UI calls this on sign-out) |
 | `GET /api/auth/me/` | Current user, role and capability list |
 | `GET /api/dashboard/` | Dashboard figures, scoped to the user: KPIs, orders by status, 7-day activity, recent orders, low stock |
 | `GET, POST /api/products/` and `GET, PUT, PATCH /api/products/{id}/` | List, create, retrieve and update products (there is no DELETE) |
@@ -260,7 +264,9 @@ Everything in sections 3–10 of the brief is implemented. Of the optional bonus
 
 Known limitations, deliberately left as they are for the scope of an assessment:
 
-- Tokens are kept in `localStorage`, which is simple but readable by injected scripts. In production I would use an httpOnly refresh cookie and keep the access token in memory, with refresh-token rotation and a blacklist.
-- Demo passwords are fixed and documented. `DJANGO_SECRET_KEY` has an insecure development default and must be set in any real deployment.
-- The Docker image runs `runserver` for convenience. A production image would use gunicorn behind a reverse proxy and serve the built frontend as static files.
+- Tokens are kept in `localStorage`, which is simple but readable by injected scripts. Refresh tokens rotate and are blacklisted on use and on logout, which limits the damage, but an access token stays valid until it expires (15 minutes).
+- Rate-limit counters use Django's default in-process cache, so each gunicorn worker counts separately. A multi-server deployment should point `CACHES` at Redis. Behind a reverse proxy, set `DJANGO_NUM_PROXIES` so limits apply to the real client IP.
+- Blacklisted and expired tokens accumulate in the database. Run `python manage.py flushexpiredtokens` on a schedule (for example, daily).
+- Demo passwords are fixed and documented. The seed command only runs with debug on, or with `--allow-production`.
+- The Docker image serves the API with gunicorn, runs as a non-root user and serves admin static files with WhiteNoise. It does not serve the built frontend, which should go behind a reverse proxy or CDN.
 - Order dates use the server time zone (`TIME_ZONE`, UTC by default).

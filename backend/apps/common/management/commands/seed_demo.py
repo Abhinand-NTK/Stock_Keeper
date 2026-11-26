@@ -5,6 +5,9 @@ history and order numbers are consistent).
 
     python manage.py seed_demo
 
+Refuses to run when DEBUG is off (the demo users share a published password
+and include a superuser) unless --allow-production is passed.
+
 Safe to run repeatedly: existing users/products/customers are left alone, and
 sample orders are only created when the database has no orders yet.
 """
@@ -13,7 +16,8 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.accounts.roles import Role
@@ -62,8 +66,20 @@ CUSTOMERS = [
 class Command(BaseCommand):
     help = "Load demo users (one per role), products, customers and sample orders."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--allow-production",
+            action="store_true",
+            help="Seed even though DEBUG is off. Never use on a real deployment.",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEBUG and not options["allow_production"]:
+            raise CommandError(
+                "Refusing to load demo data with DEBUG off: the demo users share a known "
+                "password and include a superuser. Pass --allow-production to override."
+            )
         users = self._users()
         admin = users["admin"]
         products = self._products(admin)

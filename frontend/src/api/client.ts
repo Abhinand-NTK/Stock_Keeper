@@ -103,9 +103,24 @@ let refreshing: Promise<string> | null = null
 async function refreshAccessToken(): Promise<string> {
   const refresh = tokenStore.refresh
   if (!refresh) throw new Error('No refresh token')
-  const { data } = await axios.post<{ access: string }>(`${http.defaults.baseURL}/auth/token/refresh/`, { refresh })
-  tokenStore.set(data.access)
+  // The API rotates refresh tokens: the old one is blacklisted, so keep the new one.
+  const { data } = await axios.post<{ access: string; refresh?: string }>(`${http.defaults.baseURL}/auth/token/refresh/`, { refresh })
+  tokenStore.set(data.access, data.refresh)
   return data.access
+}
+
+/**
+ * Blacklist the refresh token on the server (best effort) and forget both tokens.
+ * Sent without the interceptors so an expired access token cannot interfere.
+ */
+export function revokeSession(): void {
+  const refresh = tokenStore.refresh
+  tokenStore.clear()
+  if (refresh) {
+    axios.post(`${http.defaults.baseURL}/auth/logout/`, { refresh }).catch(() => {
+      // Offline or already invalid: the token still expires on its own.
+    })
+  }
 }
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean }

@@ -105,3 +105,13 @@ def sales_client(client_for, sales_user):
 @pytest.fixture
 def inventory_client(client_for, inventory_user):
     return client_for(inventory_user)
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Throttle counters live in the cache; start every test with a clean slate."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()

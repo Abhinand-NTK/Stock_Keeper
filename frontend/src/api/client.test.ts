@@ -1,5 +1,5 @@
 import { AxiosError, AxiosHeaders } from 'axios'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError, cleanParams, toApiError } from './client'
 
@@ -30,5 +30,33 @@ describe('toApiError', () => {
 describe('cleanParams', () => {
   it('drops empty filter values', () => {
     expect(cleanParams({ search: '', status: 'DRAFT', page: 2, customer: undefined, flag: false })).toEqual({ status: 'DRAFT', page: 2, flag: false })
+  })
+})
+
+describe('revokeSession', () => {
+  it('clears tokens and blacklists the refresh token', async () => {
+    const { default: axios } = await import('axios')
+    const { revokeSession, tokenStore } = await import('./client')
+    const postSpy = vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
+    tokenStore.set('access-1', 'refresh-1')
+
+    revokeSession()
+
+    expect(tokenStore.access).toBeNull()
+    expect(tokenStore.refresh).toBeNull()
+    expect(postSpy).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/logout\/$/), { refresh: 'refresh-1' })
+    postSpy.mockRestore()
+  })
+
+  it('skips the server call when there is no refresh token', async () => {
+    const { default: axios } = await import('axios')
+    const { revokeSession, tokenStore } = await import('./client')
+    const postSpy = vi.spyOn(axios, 'post')
+    tokenStore.clear()
+
+    revokeSession()
+
+    expect(postSpy).not.toHaveBeenCalled()
+    postSpy.mockRestore()
   })
 })

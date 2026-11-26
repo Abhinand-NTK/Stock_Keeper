@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { SESSION_EXPIRED_EVENT, tokenStore } from '../api/client'
+import { revokeSession, SESSION_EXPIRED_EVENT, tokenStore } from '../api/client'
 import { authApi, qk } from '../api/endpoints'
 import { AuthContext, type AuthState } from './authContext'
 
@@ -18,7 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   const logout = useCallback(() => {
-    tokenStore.clear()
+    revokeSession()
     setHasToken(false)
     // Drop every cached response so the next user never sees stale data.
     queryClient.clear()

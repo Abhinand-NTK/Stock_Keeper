@@ -22,7 +22,10 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgres://stock:stock@db:5432/stock
+      # Local dev stack only: debug on, a throwaway key and demo users.
       DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: dev-compose-only-insecure-key
+      SEED_DEMO: "true"
       DJANGO_ALLOWED_HOSTS: "*"
     ports:
       - "${API_PORT:-8000}:8000"
