@@ -1,83 +1,92 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ClipboardList } from 'lucide-react'
 
 import { toApiError } from '../../api/client'
 import { adjustmentsApi, qk } from '../../api/endpoints'
+import type { StockAdjustment } from '../../api/types'
 import { ErrorPanel } from '../../components/ApiErrorDetails'
-import { SearchInput } from '../../components/SearchInput'
-import { Pagination, TableSkeleton } from '../../components/ui/feedback'
-import { Card, EmptyState, Input, PageHeader } from '../../components/ui/primitives'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { FilterPanel, type FilterField } from '../../components/ui/FilterPanel'
+import { PageHeader } from '../../components/ui/primitives'
 import { cn } from '../../lib/cn'
 import { formatDateTime } from '../../lib/format'
 import { useListParams } from '../../lib/useListParams'
 
-const PAGE_SIZE = 25
 const FILTER_KEYS = ['search', 'date_from', 'date_to'] as const
 
+const FIELDS: FilterField[] = [
+  { type: 'text', key: 'search', label: 'SKU, product or reason', placeholder: 'e.g. damaged', wide: true },
+  { type: 'date', key: 'date_from', label: 'Date from' },
+  { type: 'date', key: 'date_to', label: 'Date to' },
+]
+
+const COLUMNS: Column<StockAdjustment>[] = [
+  { key: 'when', header: 'When', sortKey: 'changed_at', render: (a) => <span className="whitespace-nowrap text-slate-500">{formatDateTime(a.changed_at)}</span> },
+  {
+    key: 'product',
+    header: 'Product',
+    render: (a) => (
+      <div>
+        <p className="font-medium text-slate-800">{a.product_name}</p>
+        <p className="font-mono text-xs text-slate-400">{a.product_sku}</p>
+      </div>
+    ),
+  },
+  { key: 'before', header: 'Before', align: 'right', render: (a) => <span className="tabular-nums">{a.previous_quantity}</span> },
+  {
+    key: 'change',
+    header: 'Change',
+    align: 'right',
+    render: (a) => (
+      <span
+        className={cn(
+          'inline-flex min-w-12 justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+          a.change_quantity > 0 ? 'bg-teal-50 text-teal-700' : 'bg-rose-50 text-rose-700',
+        )}
+      >
+        {a.change_quantity > 0 ? `+${a.change_quantity}` : a.change_quantity}
+      </span>
+    ),
+  },
+  { key: 'after', header: 'After', align: 'right', render: (a) => <span className="font-semibold tabular-nums text-slate-800">{a.new_quantity}</span> },
+  { key: 'reason', header: 'Reason', render: (a) => a.reason },
+  { key: 'by', header: 'By', hideBelow: 'md', render: (a) => a.changed_by.full_name },
+]
+
 export function StockAdjustmentsPage() {
-  const { values, page, setFilter, setPage } = useListParams(FILTER_KEYS)
-  const params = { ...values, page, page_size: PAGE_SIZE }
+  const list = useListParams(FILTER_KEYS)
   const ledger = useQuery({
-    queryKey: qk.adjustments.list(params),
-    queryFn: () => adjustmentsApi.list(params),
+    queryKey: qk.adjustments.list(list.query),
+    queryFn: () => adjustmentsApi.list(list.query),
     placeholderData: keepPreviousData,
   })
 
   return (
-    <>
+    <div className="space-y-4">
       <PageHeader title="Stock ledger" description="Append-only record of every manual stock change." />
-      <Card>
-        <div className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-4">
-          <div className="sm:col-span-2">
-            <SearchInput value={values.search} onChange={(v) => setFilter('search', v)} placeholder="SKU, product or reason…" label="Search ledger" />
-          </div>
-          <Input type="date" aria-label="From date" value={values.date_from} onChange={(e) => setFilter('date_from', e.target.value)} />
-          <Input type="date" aria-label="To date" value={values.date_to} onChange={(e) => setFilter('date_to', e.target.value)} />
-        </div>
-        {ledger.isPending ? (
-          <TableSkeleton columns={6} />
-        ) : ledger.isError ? (
-          <div className="p-4">
-            <ErrorPanel error={toApiError(ledger.error)} title="Could not load the ledger" />
-          </div>
-        ) : ledger.data.results.length === 0 ? (
-          <EmptyState title="No adjustments recorded" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">When</th>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3 text-right">Before</th>
-                  <th className="px-4 py-3 text-right">Change</th>
-                  <th className="px-4 py-3 text-right">After</th>
-                  <th className="px-4 py-3">Reason</th>
-                  <th className="hidden px-4 py-3 md:table-cell">By</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {ledger.data.results.map((a) => (
-                  <tr key={a.id}>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDateTime(a.changed_at)}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{a.product_name}</p>
-                      <p className="font-mono text-xs text-slate-500">{a.product_sku}</p>
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{a.previous_quantity}</td>
-                    <td className={cn('px-4 py-3 text-right font-semibold tabular-nums', a.change_quantity > 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                      {a.change_quantity > 0 ? `+${a.change_quantity}` : a.change_quantity}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{a.new_quantity}</td>
-                    <td className="px-4 py-3">{a.reason}</td>
-                    <td className="hidden px-4 py-3 md:table-cell">{a.changed_by.full_name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {ledger.data && <Pagination page={page} pageSize={PAGE_SIZE} count={ledger.data.count} onPage={setPage} isFetching={ledger.isFetching} />}
-      </Card>
-    </>
+      <FilterPanel
+        title="Stock adjustments"
+        icon={<ClipboardList className="h-4 w-4" />}
+        fields={FIELDS}
+        values={list.values}
+        onApply={list.setFilters}
+        onClear={list.reset}
+      />
+      <DataTable
+        aria-label="Stock adjustments"
+        title="Adjustment history"
+        icon={<ClipboardList className="h-4 w-4" />}
+        columns={COLUMNS}
+        rows={ledger.data?.results}
+        rowKey={(a) => a.id}
+        isLoading={ledger.isPending}
+        isFetching={ledger.isFetching && !ledger.isPending}
+        error={ledger.isError ? <ErrorPanel error={toApiError(ledger.error)} title="Could not load the ledger" /> : undefined}
+        emptyTitle="No adjustments recorded"
+        ordering={list.ordering}
+        onOrderingChange={list.setOrdering}
+        pagination={{ page: list.page, pageSize: list.pageSize, count: ledger.data?.count ?? 0, onPage: list.setPage, onPageSize: list.setPageSize }}
+      />
+    </div>
   )
 }

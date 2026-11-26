@@ -1,39 +1,37 @@
+import { Package, PackagePlus, Pencil, Power, PowerOff, Warehouse } from 'lucide-react'
 import { useState } from 'react'
 
+import { toApiError } from '../../api/client'
 import { CAPS, type Product } from '../../api/types'
 import { useAuth } from '../../auth/authContext'
-import { Can } from '../../auth/guards'
 import { ErrorPanel } from '../../components/ApiErrorDetails'
-import { SearchInput } from '../../components/SearchInput'
 import { ActiveBadge, StockBadge } from '../../components/StatusBadge'
 import { useToast } from '../../components/toastContext'
-import { Pagination, TableSkeleton } from '../../components/ui/feedback'
-import { Button, Card, EmptyState, PageHeader, Select } from '../../components/ui/primitives'
-import { toApiError } from '../../api/client'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { FilterPanel, type FilterField } from '../../components/ui/FilterPanel'
+import { IconAction, PageHeader, PanelAction } from '../../components/ui/primitives'
 import { formatMoney } from '../../lib/format'
 import { useListParams } from '../../lib/useListParams'
 import { useCategories, useProducts, useSetProductActive } from './hooks'
 import { ProductFormModal } from './ProductFormModal'
 import { StockAdjustModal } from './StockAdjustModal'
 
-const PAGE_SIZE = 20
-const FILTER_KEYS = ['search', 'category', 'is_active', 'low_stock', 'ordering'] as const
+const FILTER_KEYS = ['search', 'category', 'is_active', 'low_stock'] as const
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; product: Product } | { kind: 'adjust'; product: Product } | null
 
 export function ProductsPage() {
   const { can } = useAuth()
   const toast = useToast()
-  const { values, page, setFilter, setPage, reset } = useListParams(FILTER_KEYS)
+  const list = useListParams(FILTER_KEYS)
   const [dialog, setDialog] = useState<Dialog>(null)
 
-  const products = useProducts({ ...values, page, page_size: PAGE_SIZE })
+  const products = useProducts(list.query)
   const categories = useCategories()
   const setActive = useSetProductActive()
 
   const canManage = can(CAPS.PRODUCT_MANAGE)
   const canAdjust = can(CAPS.STOCK_ADJUST)
-  const hasFilters = Object.values(values).some(Boolean)
 
   function toggleActive(product: Product) {
     setActive.mutate(
@@ -45,137 +43,102 @@ export function ProductsPage() {
     )
   }
 
+  const fields: FilterField[] = [
+    { type: 'text', key: 'search', label: 'Name or SKU', placeholder: 'e.g. bolt or AB-100' },
+    { type: 'select', key: 'category', label: 'Category', placeholder: 'All categories', options: (categories.data ?? []).map((c) => ({ value: c, label: c })) },
+    // Sales users only ever see active products, so status is moot for them.
+    ...(canManage || canAdjust
+      ? [{ type: 'select' as const, key: 'is_active', label: 'Status', placeholder: 'Active and inactive', options: [{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }] }]
+      : []),
+    { type: 'toggle', key: 'low_stock', label: 'Low stock only' },
+  ]
+
+  const columns: Column<Product>[] = [
+    { key: 'sku', header: 'SKU', sortKey: 'sku', render: (p) => <span className="font-mono text-xs font-medium text-slate-600">{p.sku}</span> },
+    {
+      key: 'name',
+      header: 'Product',
+      sortKey: 'name',
+      render: (p) => (
+        <div>
+          <p className="font-medium text-slate-800">{p.name}</p>
+          {p.category && <p className="text-xs text-slate-400">{p.category}</p>}
+        </div>
+      ),
+    },
+    { key: 'price', header: 'Unit price', sortKey: 'unit_price', align: 'right', render: (p) => <span className="tabular-nums">{formatMoney(p.unit_price)}</span> },
+    { key: 'stock', header: 'Stock', sortKey: 'stock_quantity', align: 'right', render: (p) => <StockBadge quantity={p.stock_quantity} reorderLevel={p.reorder_level} /> },
+    { key: 'reorder', header: 'Reorder at', align: 'right', hideBelow: 'md', render: (p) => <span className="tabular-nums">{p.reorder_level}</span> },
+    { key: 'status', header: 'Status', render: (p) => <ActiveBadge active={p.is_active} /> },
+  ]
+  if (canManage || canAdjust) {
+    columns.push({
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (p) => (
+        <div className="flex justify-end gap-1.5">
+          {canAdjust && (
+            <IconAction label={`Adjust stock for ${p.sku}`} tone="teal" onClick={() => setDialog({ kind: 'adjust', product: p })}>
+              <Warehouse className="h-4 w-4" />
+            </IconAction>
+          )}
+          {canManage && (
+            <>
+              <IconAction label={`Edit ${p.sku}`} tone="emerald" onClick={() => setDialog({ kind: 'edit', product: p })}>
+                <Pencil className="h-4 w-4" />
+              </IconAction>
+              <IconAction label={`${p.is_active ? 'Deactivate' : 'Activate'} ${p.sku}`} tone={p.is_active ? 'rose' : 'teal'} onClick={() => toggleActive(p)}>
+                {p.is_active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
+              </IconAction>
+            </>
+          )}
+        </div>
+      ),
+    })
+  }
+
   return (
-    <>
-      <PageHeader
-        title="Products"
-        description="Catalogue, prices and stock levels."
+    <div className="space-y-4">
+      <PageHeader title="Products" description="Catalogue, prices and stock levels." />
+
+      <FilterPanel
+        title="Product catalogue"
+        icon={<Package className="h-4 w-4" />}
+        fields={fields}
+        values={list.values}
+        onApply={list.setFilters}
+        onClear={list.reset}
         actions={
-          <Can cap={CAPS.PRODUCT_MANAGE}>
-            <Button onClick={() => setDialog({ kind: 'create' })}>New product</Button>
-          </Can>
+          canManage && (
+            <PanelAction primary icon={<PackagePlus className="h-4 w-4" />} onClick={() => setDialog({ kind: 'create' })}>
+              New product
+            </PanelAction>
+          )
         }
       />
 
-      <Card>
-        <div className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <SearchInput value={values.search} onChange={(v) => setFilter('search', v)} placeholder="Search name or SKU…" label="Search products" />
-          </div>
-          <Select aria-label="Category" value={values.category} onChange={(e) => setFilter('category', e.target.value)}>
-            <option value="">All categories</option>
-            {categories.data?.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
-          {/* Sales users only ever see active products, so the filter is moot for them. */}
-          {canManage || canAdjust ? (
-            <Select aria-label="Status" value={values.is_active} onChange={(e) => setFilter('is_active', e.target.value)}>
-              <option value="">Active and inactive</option>
-              <option value="true">Active only</option>
-              <option value="false">Inactive only</option>
-            </Select>
-          ) : (
-            <div />
-          )}
-          <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                className="rounded border-slate-300"
-                checked={values.low_stock === 'true'}
-                onChange={(e) => setFilter('low_stock', e.target.checked ? 'true' : '')}
-              />
-              Low stock
-            </label>
-            {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={reset}>
-                Clear
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {products.isPending ? (
-          <TableSkeleton columns={6} />
-        ) : products.isError ? (
-          <div className="p-4">
-            <ErrorPanel error={toApiError(products.error)} title="Could not load products" />
-          </div>
-        ) : products.data.results.length === 0 ? (
-          <EmptyState title="No products found">{hasFilters ? 'Try different filters.' : 'Create the first product to get started.'}</EmptyState>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">SKU</th>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3 text-right">Unit price</th>
-                  <th className="px-4 py-3 text-right">Stock</th>
-                  <th className="hidden px-4 py-3 text-right md:table-cell">Reorder at</th>
-                  <th className="px-4 py-3">Status</th>
-                  {(canManage || canAdjust) && <th className="px-4 py-3 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {products.data.results.map((product) => (
-                  <tr key={product.id} className={product.is_active ? '' : 'bg-slate-50/60 text-slate-500'}>
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">{product.sku}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-slate-900">{product.name}</p>
-                      {product.category && <p className="text-xs text-slate-500">{product.category}</p>}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatMoney(product.unit_price)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <StockBadge quantity={product.stock_quantity} reorderLevel={product.reorder_level} />
-                    </td>
-                    <td className="hidden px-4 py-3 text-right tabular-nums md:table-cell">{product.reorder_level}</td>
-                    <td className="px-4 py-3">
-                      <ActiveBadge active={product.is_active} />
-                    </td>
-                    {(canManage || canAdjust) && (
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="flex justify-end gap-1.5">
-                          {canAdjust && (
-                            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'adjust', product })}>
-                              Adjust stock
-                            </Button>
-                          )}
-                          {canManage && (
-                            <>
-                              <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'edit', product })}>
-                                Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant={product.is_active ? 'ghost' : 'secondary'}
-                                className={product.is_active ? 'text-rose-600' : ''}
-                                onClick={() => toggleActive(product)}
-                              >
-                                {product.is_active ? 'Deactivate' : 'Activate'}
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {products.data && (
-          <Pagination page={page} pageSize={PAGE_SIZE} count={products.data.count} onPage={setPage} isFetching={products.isFetching && !products.isPending} />
-        )}
-      </Card>
+      <DataTable
+        aria-label="Products"
+        title="Products"
+        icon={<Package className="h-4 w-4" />}
+        columns={columns}
+        rows={products.data?.results}
+        rowKey={(p) => p.id}
+        isLoading={products.isPending}
+        isFetching={products.isFetching && !products.isPending}
+        error={products.isError ? <ErrorPanel error={toApiError(products.error)} title="Could not load products" /> : undefined}
+        emptyTitle="No products found"
+        emptyHint="Try different filters, or create a product."
+        ordering={list.ordering}
+        onOrderingChange={list.setOrdering}
+        rowClassName={(p) => (p.is_active ? undefined : 'bg-slate-50/70 text-slate-500')}
+        pagination={{ page: list.page, pageSize: list.pageSize, count: products.data?.count ?? 0, onPage: list.setPage, onPageSize: list.setPageSize }}
+      />
 
       {dialog?.kind === 'create' && <ProductFormModal onClose={() => setDialog(null)} />}
       {dialog?.kind === 'edit' && <ProductFormModal product={dialog.product} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'adjust' && <StockAdjustModal product={dialog.product} onClose={() => setDialog(null)} />}
-    </>
+    </div>
   )
 }

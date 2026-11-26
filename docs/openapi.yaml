@@ -235,6 +235,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/Customer'
           description: ''
+  /api/dashboard/:
+    get:
+      operationId: dashboard_retrieve
+      description: KPIs, orders by status, 7-day activity, recent orders and low stock.
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+          description: ''
   /api/orders/:
     get:
       operationId: orders_list

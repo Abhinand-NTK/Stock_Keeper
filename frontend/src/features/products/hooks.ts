@@ -61,6 +61,7 @@ export function useAdjustStock() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: qk.products.all })
       queryClient.invalidateQueries({ queryKey: qk.adjustments.all })
+      queryClient.invalidateQueries({ queryKey: qk.dashboard })
     },
   })
 }

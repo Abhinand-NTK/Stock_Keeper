@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useReducer, useState, type FormEvent } from 'react'
+import { ListPlus, Receipt, UserRound } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { toApiError } from '../../api/client'
@@ -9,7 +10,7 @@ import { ErrorPanel } from '../../components/ApiErrorDetails'
 import { SearchInput } from '../../components/SearchInput'
 import { useToast } from '../../components/toastContext'
 import { Skeleton } from '../../components/ui/feedback'
-import { Button, Card, Field, Input, PageHeader, Select } from '../../components/ui/primitives'
+import { Button, Field, Input, PageHeader, Panel, Select } from '../../components/ui/primitives'
 import { formatMoney } from '../../lib/format'
 import { useProducts } from '../products/hooks'
 import {
@@ -37,7 +38,7 @@ export function OrderBuilderPage() {
     return (
       <div className="space-y-3">
         <ErrorPanel error={toApiError(new Error(`${existing.data.order_number} is ${existing.data.status} and can no longer be edited.`))} />
-        <Link to={`/orders/${orderId}`} className="text-sm text-indigo-600 hover:underline">
+        <Link to={`/orders/${orderId}`} className="text-sm text-emerald-600 hover:underline">
           Back to order
         </Link>
       </div>
@@ -91,6 +92,7 @@ function OrderBuilderForm({ order }: { order?: Order }) {
   return (
     <form onSubmit={onSubmit} noValidate>
       <PageHeader
+        crumbs={[{ label: 'Orders', to: '/orders' }]}
         title={isEdit ? `Edit ${order?.order_number ?? 'order'}` : 'New order'}
         description="Orders start as drafts. Stock is reserved only when the order is confirmed."
         actions={
@@ -113,17 +115,17 @@ function OrderBuilderForm({ order }: { order?: Order }) {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <Card className="p-4">
+          <Panel title="Customer" icon={<UserRound className="h-4 w-4" />} bodyClassName="p-5">
             <CustomerPicker
               value={state.customerId}
               initial={order?.customer}
               error={errors.customer}
               onChange={(customerId) => dispatch({ type: 'setCustomer', customerId })}
             />
-          </Card>
+          </Panel>
 
-          <Card>
-            <div className="border-b border-slate-200 p-4">
+          <Panel title="Order lines" icon={<ListPlus className="h-4 w-4" />}>
+            <div className="border-b border-slate-100 p-5">
               <ProductPicker onPick={(product) => dispatch({ type: 'addProduct', product })} />
             </div>
             {state.lines.length === 0 ? (
@@ -132,8 +134,8 @@ function OrderBuilderForm({ order }: { order?: Order }) {
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full text-sm" aria-label="Order lines">
-                  <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <table className="data-table" aria-label="Order lines">
+                  <thead>
                     <tr>
                       <th className="px-4 py-2">Product</th>
                       <th className="w-28 px-4 py-2">Qty</th>
@@ -142,7 +144,7 @@ function OrderBuilderForm({ order }: { order?: Order }) {
                       <th className="px-2 py-2" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {state.lines.map((line, index) => {
                       const qty = parseQuantity(line.quantity)
                       const overStock = qty !== null && line.available !== undefined && qty > line.available
@@ -180,12 +182,11 @@ function OrderBuilderForm({ order }: { order?: Order }) {
                 </table>
               </div>
             )}
-          </Card>
+          </Panel>
         </div>
 
-        <Card className="h-fit p-4 lg:sticky lg:top-6">
-          <h2 className="text-sm font-semibold text-slate-900">Summary</h2>
-          <dl className="mt-3 space-y-2 text-sm">
+        <Panel title="Summary" icon={<Receipt className="h-4 w-4" />} className="h-fit lg:sticky lg:top-24" bodyClassName="p-5">
+          <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-slate-500">Lines</dt>
               <dd className="tabular-nums">{state.lines.length}</dd>
@@ -194,7 +195,7 @@ function OrderBuilderForm({ order }: { order?: Order }) {
               <dt className="text-slate-500">Units</dt>
               <dd className="tabular-nums">{state.lines.reduce((sum, l) => sum + (parseQuantity(l.quantity) ?? 0), 0)}</dd>
             </div>
-            <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-semibold">
+            <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-semibold">
               <dt>Total</dt>
               <dd className="tabular-nums" data-testid="order-total">
                 {formatMoney(total)}
@@ -204,7 +205,7 @@ function OrderBuilderForm({ order }: { order?: Order }) {
           <p className="mt-3 text-xs text-slate-500">
             Estimated with the prices shown. The server snapshots each product's price when the line is saved and calculates the final total.
           </p>
-        </Card>
+        </Panel>
       </div>
     </form>
   )
@@ -273,7 +274,7 @@ function ProductPicker({ onPick }: { onPick: (product: Product) => void }) {
               <button
                 type="button"
                 onClick={() => onPick(product)}
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-indigo-50"
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-emerald-50"
               >
                 <span>
                   <span className="font-medium text-slate-900">{product.name}</span>{' '}

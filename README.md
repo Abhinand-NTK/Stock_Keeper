@@ -76,7 +76,7 @@ npm install
 npm run dev                       # http://localhost:5173
 ```
 
-The Vite dev server proxies `/api` to `http://127.0.0.1:8000`. If the API runs on a different port, set `VITE_PROXY_TARGET=http://127.0.0.1:8001`.
+The Vite dev server proxies `/api` to `http://127.0.0.1:8000`. To change that, copy `frontend/.env.example` to `frontend/.env` and edit it. For example, `VITE_PROXY_TARGET=http://127.0.0.1:8001` if the API runs on another port. `.env` is git-ignored.
 
 ## Sample logins
 
@@ -157,6 +157,7 @@ Every endpoint requires a JWT (`Authorization: Bearer <access>`). The live schem
 | --- | --- |
 | `POST /api/auth/token/`, `POST /api/auth/token/refresh/` | Obtain or refresh JWTs |
 | `GET /api/auth/me/` | Current user, role and capability list |
+| `GET /api/dashboard/` | Dashboard figures, scoped to the user: KPIs, orders by status, 7-day activity, recent orders, low stock |
 | `GET, POST /api/products/` and `GET, PUT, PATCH /api/products/{id}/` | List, create, retrieve and update products (there is no DELETE) |
 | `POST /api/products/{id}/deactivate/` and `/activate/` | Change active state |
 | `POST /api/products/{id}/adjust-stock/` | `{"change_quantity": -3, "reason": "Damaged"}` |
@@ -233,7 +234,8 @@ Stock adjustments lock the single product row the same way. The database also ha
 - **Role-based UI.** Navigation items, page routes (`RequireCapability`), action buttons and filters all come from `can(...)`. Lifecycle buttons combine role (hidden if the role can never perform the action) with `allowed_transitions` from the API (disabled, with a tooltip reason, if the current status forbids it). The pure logic is in `features/orders/lifecycle.ts` and is unit-tested.
 - **Optimistic updates.** Lifecycle transitions and product activate/deactivate update the cache immediately and roll back on error.
 - **Errors.** Every failure is normalised to an `ApiError {status, code, message, details}`. Toasts render structured details: `insufficient_stock` shows a table of product, requested, available and shortfall; validation errors list each field. Forms show field errors inline from both client-side validation (which mirrors the API rules) and the server's response.
-- **Loading.** Lists show skeleton tables and detail pages show skeleton layouts.
+- **Reusable UI kit** (`components/ui/`). `DataTable` is a column-config table with sortable headers, loading, refresh and empty states, row actions, and numbered pagination with a rows-per-page selector. `FilterPanel` is a standalone filter card: you edit a draft and apply it with Filter, and Clear resets it. Also included: `Panel` (a card with a branded header bar), gradient `Button` variants, `IconAction` row buttons, `Loader`, `Modal` and form fields. List pages are mostly configuration: fields, columns and a query hook.
+- **Loading.** One `Loader` component (three "stock crates" in the brand gradient) covers every case. Lazy-loaded pages show it inside the shell. First loads show it in the table. Refreshes show it as an overlay. The session check shows it full-screen. A gradient progress bar under the top bar is shown whenever any API request or mutation is in flight.
 - **Shareable list state.** Filters, search and page number are kept in the URL query string, so a filtered list survives a reload and can be shared.
 - **Responsive.** There is a sidebar on desktop and a collapsible menu on mobile. Low-priority table columns hide on small screens.
 

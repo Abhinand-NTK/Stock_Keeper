@@ -1,16 +1,14 @@
 import type { OrderStatus } from '../api/types'
-import { Badge, type BadgeTone } from './ui/primitives'
-
-const TONES: Record<OrderStatus, BadgeTone> = {
-  DRAFT: 'gray',
-  CONFIRMED: 'blue',
-  SHIPPED: 'violet',
-  DELIVERED: 'green',
-  CANCELLED: 'red',
-}
+import { STATUS_COLOR, statusLabel } from '../lib/orderStatus'
+import { Badge } from './ui/primitives'
 
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
-  return <Badge tone={TONES[status]}>{status.charAt(0) + status.slice(1).toLowerCase()}</Badge>
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: STATUS_COLOR[status] }} aria-hidden />
+      {statusLabel(status)}
+    </span>
+  )
 }
 
 export function ActiveBadge({ active }: { active: boolean }) {

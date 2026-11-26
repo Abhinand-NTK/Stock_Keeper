@@ -1,6 +1,7 @@
 import { cleanParams, get, patch, post } from './client'
 import type {
   Customer,
+  DashboardData,
   CustomerInput,
   Me,
   Order,
@@ -19,6 +20,7 @@ export type Params = Record<string, string | number | boolean | undefined | null
 // Query keys live next to the endpoints so invalidation stays consistent.
 export const qk = {
   me: ['me'] as const,
+  dashboard: ['dashboard'] as const,
   products: {
     all: ['products'] as const,
     list: (params: Params) => ['products', 'list', params] as const,
@@ -46,6 +48,10 @@ export const authApi = {
   login: (username: string, password: string) =>
     post<{ access: string; refresh: string }>('/auth/token/', { username, password }),
   me: () => get<Me>('/auth/me/'),
+}
+
+export const dashboardApi = {
+  get: () => get<DashboardData>('/dashboard/'),
 }
 
 export const productsApi = {

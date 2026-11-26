@@ -161,3 +161,19 @@ export interface StockShortage {
   requested: number
   available: number
 }
+
+export interface DashboardData {
+  kpis: {
+    revenue: Money
+    revenue_orders: number
+    average_order_value: Money
+    orders_total: number
+    orders_this_week: number
+    open_orders: number
+    low_stock_count: number
+  }
+  orders_by_status: Record<OrderStatus, number>
+  daily: { date: string; created: number; confirmed: number }[]
+  recent_orders: { id: number; order_number: string; customer: string; status: OrderStatus; total_amount: Money; created_at: string }[]
+  low_stock: { id: number; sku: string; name: string; stock_quantity: number; reorder_level: number }[]
+}

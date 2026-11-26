@@ -1,13 +1,10 @@
+import { Loader } from './Loader'
+
+/** Kept for compatibility: both delegate to the shared <Loader>. */
 export function Spinner({ label = 'Loading' }: { label?: string }) {
-  return (
-    <span role="status" aria-label={label} className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-  )
+  return <Loader variant="inline" label={label} />
 }
 
 export function FullPageSpinner() {
-  return (
-    <div className="flex h-full min-h-screen items-center justify-center">
-      <Spinner />
-    </div>
-  )
+  return <Loader variant="page" label="Preparing your workspace…" />
 }

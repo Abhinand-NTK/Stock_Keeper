@@ -27,6 +27,7 @@ export function useSaveOrder() {
     onSuccess: (order) => {
       queryClient.setQueryData(qk.orders.detail(order.id), order)
       queryClient.invalidateQueries({ queryKey: qk.orders.all })
+      queryClient.invalidateQueries({ queryKey: qk.dashboard })
     },
   })
 }
@@ -62,6 +63,7 @@ export function useOrderTransition(orderId: number) {
       queryClient.invalidateQueries({ queryKey: qk.orders.all })
       // Confirm/cancel move stock, so cached product lists are stale too.
       queryClient.invalidateQueries({ queryKey: qk.products.all })
+      queryClient.invalidateQueries({ queryKey: qk.dashboard })
     },
   })
 }

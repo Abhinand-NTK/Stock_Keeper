@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 
 from apps.catalog.views import ProductViewSet, StockAdjustmentViewSet
 from apps.customers.views import CustomerViewSet
+from apps.orders.dashboard import DashboardView
 from apps.orders.views import OrderViewSet
 
 router = DefaultRouter()
@@ -18,5 +19,6 @@ urlpatterns = [
     path("api/auth/", include("apps.accounts.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    path("api/dashboard/", DashboardView.as_view(), name="dashboard"),
     path("api/", include(router.urls)),
 ]

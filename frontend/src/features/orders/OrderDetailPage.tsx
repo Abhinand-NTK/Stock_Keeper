@@ -1,3 +1,4 @@
+import { History, Package } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { toApiError } from '../../api/client'
@@ -6,7 +7,7 @@ import { useAuth } from '../../auth/authContext'
 import { ErrorPanel } from '../../components/ApiErrorDetails'
 import { OrderStatusBadge } from '../../components/StatusBadge'
 import { Skeleton } from '../../components/ui/feedback'
-import { Button, Card } from '../../components/ui/primitives'
+import { Avatar, Button, Card, Panel } from '../../components/ui/primitives'
 import { cn } from '../../lib/cn'
 import { formatDate, formatDateTime, formatMoney } from '../../lib/format'
 import { useOrder, useOrderHistory } from './hooks'
@@ -33,34 +34,43 @@ export function OrderDetailPage() {
   return (
     <div className="space-y-6">
       <BackLink />
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="font-mono text-xl font-semibold text-slate-900">{data.order_number}</h1>
-            <OrderStatusBadge status={data.status} />
+      <Card className="p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex items-start gap-4">
+            <Avatar name={data.customer.name} size="lg" />
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="font-mono text-xl font-semibold text-slate-800">{data.order_number}</h1>
+                <OrderStatusBadge status={data.status} />
+              </div>
+              <p className="mt-1 text-sm text-slate-500">
+                {data.customer.name} · {data.customer.email}
+              </p>
+              <p className="text-xs text-slate-400">
+                Ordered {formatDate(data.order_date)} by {data.created_by.full_name}
+              </p>
+            </div>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            {data.customer.name} · {data.customer.email} · ordered {formatDate(data.order_date)} by {data.created_by.full_name}
-          </p>
+          <div className="flex flex-wrap gap-2">
+            {data.is_editable && can(CAPS.ORDER_EDIT) && (
+              <Button variant="secondary" onClick={() => navigate(`/orders/${data.id}/edit`)}>
+                Edit draft
+              </Button>
+            )}
+            <OrderStatusActions order={data} />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {data.is_editable && can(CAPS.ORDER_EDIT) && (
-            <Button variant="secondary" onClick={() => navigate(`/orders/${data.id}/edit`)}>
-              Edit draft
-            </Button>
-          )}
-          <OrderStatusActions order={data} />
+        <div className="mt-6">
+          <LifecycleStepper order={data} />
         </div>
-      </div>
-
-      <LifecycleStepper order={data} />
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Items</h2>
+        <Panel title="Order items" icon={<Package className="h-4 w-4" />} className="lg:col-span-2">
+
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
-              <thead className="text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <table className="data-table">
+              <thead>
                 <tr>
                   <th className="px-4 py-2">Product</th>
                   <th className="px-4 py-2 text-right">Qty</th>
@@ -68,7 +78,7 @@ export function OrderDetailPage() {
                   <th className="px-4 py-2 text-right">Line total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {data.items.map((item) => (
                   <tr key={item.id}>
                     <td className="px-4 py-2.5">
@@ -82,7 +92,7 @@ export function OrderDetailPage() {
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t border-slate-200">
+                <tr className="border-t border-slate-100">
                   <td colSpan={3} className="px-4 py-3 text-right font-medium text-slate-600">
                     Total
                   </td>
@@ -92,12 +102,12 @@ export function OrderDetailPage() {
             </table>
           </div>
           <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Unit prices are snapshots taken when each line was added.</p>
-        </Card>
+        </Panel>
 
-        <Card>
-          <h2 className="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-900">Audit trail</h2>
+        <Panel title="Audit trail" icon={<History className="h-4 w-4" />}>
+
           <HistoryTimeline orderId={data.id} />
-        </Card>
+        </Panel>
       </div>
     </div>
   )
@@ -105,9 +115,17 @@ export function OrderDetailPage() {
 
 function BackLink() {
   return (
-    <Link to="/orders" className="text-sm text-indigo-600 hover:underline">
-      ← All orders
-    </Link>
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-400">
+      <Link to="/" className="hover:text-emerald-600">
+        Home
+      </Link>
+      <span aria-hidden>/</span>
+      <Link to="/orders" className="hover:text-emerald-600">
+        Orders
+      </Link>
+      <span aria-hidden>/</span>
+      <span className="text-slate-500">Order details</span>
+    </nav>
   )
 }
 
@@ -120,8 +138,8 @@ function LifecycleStepper({ order }: { order: Order }) {
     <ol className="grid grid-cols-4 gap-2" aria-label="Order progress">
       {LIFECYCLE_STEPS.map((step, index) => (
         <li key={step} className="flex flex-col gap-1.5" aria-current={index === current ? 'step' : undefined}>
-          <span className={cn('h-1.5 rounded-full', index <= current ? 'bg-indigo-600' : 'bg-slate-200')} />
-          <span className={cn('text-xs font-medium', index <= current ? 'text-indigo-700' : 'text-slate-400')}>
+          <span className={cn('h-1.5 rounded-full', index <= current ? 'bg-emerald-600' : 'bg-slate-200')} />
+          <span className={cn('text-xs font-medium', index <= current ? 'text-emerald-700' : 'text-slate-400')}>
             {step.charAt(0) + step.slice(1).toLowerCase()}
           </span>
         </li>
@@ -154,7 +172,7 @@ function HistoryTimeline({ orderId }: { orderId: number }) {
     <ol className="space-y-4 p-4">
       {history.data.map((entry) => (
         <li key={entry.id} className="relative border-l-2 border-slate-200 pl-4">
-          <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-indigo-500" />
+          <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-emerald-500" />
           <p className="text-sm font-medium text-slate-900">{ACTION_LABEL[entry.action]}</p>
           <p className="text-xs text-slate-500">
             {entry.from_status ? `${entry.from_status} → ${entry.to_status}` : entry.to_status}
